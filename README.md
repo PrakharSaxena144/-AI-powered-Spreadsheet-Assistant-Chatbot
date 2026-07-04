@@ -1,143 +1,317 @@
-# NexaTech Spreadsheet Insight Assistant
+# 💷 NexaTech Finance Insight Assistant
 
-A finance & operations chatbot for the "Spreadsheet Assistant Chatbot" hackathon brief.
-Upload the NexaTech workbook, ask plain-English questions, get answers that are always
-traceable back to real rows in the data — never invented.
+> **Explainable AI for spreadsheet-grounded finance and operations analytics**  
+> Ask business questions in plain English. Get answers backed by executed SQL, real source rows, and an auditable trail.
 
-> **Why this isn't built like the sample `PDF_chat` project:** that project embeds PDF
-> *text* into a vector store (FAISS) and lets an LLM answer from retrieved text chunks.
-> That works for documents, but for a spreadsheet full of numbers, dates, and cross-sheet
-> joins, embeddings are the wrong retrieval tool — they can't reliably compute "total
-> revenue in Cornwall" or "orders below the expected minimum price." Instead, this project
-> lets the LLM write a **SQL query** against the cleaned data, executes it for real, and
-> only then asks the LLM to explain the actual result in plain English. This is more
-> accurate, fully auditable (you can see the exact SQL used), and far lighter to install.
+![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-SQL-FFF000)
+![LLM](https://img.shields.io/badge/LLM-Groq%20%7C%20Gemini-F55036)
 
 ---
 
-## 1. What's inside
+## 📌 Overview
 
+Finance and Operations teams often know that an answer exists **somewhere in a spreadsheet**. Finding it still means filtering columns, resolving inconsistent labels, joining reference sheets, checking calculations, and validating the result before it can be trusted.
+
+**NexaTech Finance Insight Assistant** turns that workflow into a conversation.
+
+> *“How much did we sell in Cornwall last November?”*  
+> *“Which invoices are still overdue?”*  
+> *“Which products were sold below expected minimum pricing?”*  
+> *“Show me the orders behind this number.”*
+
+The assistant cleans messy spreadsheet data, translates a question into a **read-only SQL query**, executes it against real data, and explains the result in plain English. The SQL and supporting rows remain visible for verification.
+
+> **A finance answer should not merely sound correct — it should be traceable, reproducible, and defensible.**
+
+---
+
+## 🎯 Challenge
+
+Built for the **E1 Engineering & Product Challenge — Spreadsheet Assistant Chatbot**, using a UK electronics and IT accessories distribution dataset for FY 2024–2025.
+
+The solution is designed to:
+
+- provide a natural-language interface for business users;
+- ground answers in original spreadsheet data;
+- handle inconsistent values automatically;
+- reason across `Sales_Transactions` and `Product_Master`;
+- communicate uncertainty rather than invent answers;
+- expose evidence behind finance and business decisions.
+
+---
+
+## 💡 Why SQL-Grounded RAG Instead of Embedding Rows?
+
+Classic RAG is excellent for unstructured text:
+
+```text
+Documents → Chunks → Embeddings → Similarity Search → LLM Answer
 ```
-app.py                     Streamlit app (chat + dashboard + data-quality report)
-core/
-  data_loader.py           Loads the workbook, repairs known header issues
-  data_cleaning.py         All messy-data normalization logic (see below)
-  query_engine.py          NL -> SQL -> execute -> NL answer, with source-row grounding
-  llm_provider.py          Swappable free LLM backend (Groq or Gemini)
-  insights.py              No-LLM dashboard KPIs/aggregates
-data/
-  RAG_data_sample_UK.xlsx  The dataset you provided, bundled so it runs out of the box
-requirements.txt
-.env.example
-setup.bat / run.bat        Windows helper scripts
+
+Financial spreadsheets need exact operations: sums, counts, date filters, grouped revenue, pricing comparisons, anomaly exclusions, and cross-sheet joins. “Approximately similar” rows are not enough for a finance number.
+
+This project therefore uses the cleaned tables as the retrieval corpus:
+
+```text
+Business Question
+       ↓
+Schema-Aware LLM
+       ↓
+Read-Only SQL Generation
+       ↓
+Safety Validation
+       ↓
+DuckDB Execution on Real Data
+       ↓
+Self-Correction on Query Error
+       ↓
+Actual Result Rows
+       ↓
+Grounded Plain-English Answer
+       ↓
+Visible SQL + Source Rows
 ```
 
-## 2. Requirements
+**The SQL query becomes the assistant’s audit trail.**
 
-- **Python 3.10** is what this is built and tested against — use your
-  `D:\Users\LENOVO\AppData\Local\Programs\Python\Python310\python.exe` install
-  (run via `py -3.10`). Python 3.12 also works fine if you'd rather use that one.
-  **Avoid Python 3.14** for this project — it's very new, and some dependencies here
-  (`duckdb`, `google-generativeai`) don't reliably ship pre-built wheels for it yet, which
-  is a common cause of installs silently failing or falling back to broken source builds.
-- A **free** LLM API key (no credit card): either
-  - [Groq](https://console.groq.com/keys) (recommended — very fast, generous free tier), or
-  - [Google AI Studio / Gemini](https://aistudio.google.com/apikey) (also free tier)
+---
 
-## 3. Setup (Windows)
+## 🏦 Finance-First Design
 
+| Finance requirement | Project response |
+|---|---|
+| **Accuracy** | Numeric answers are computed by DuckDB from actual rows |
+| **Traceability** | Generated SQL and supporting rows are shown |
+| **Data quality** | Cleaning decisions and anomaly flags are explicit |
+| **Conservatism** | Ambiguous values are flagged instead of guessed |
+| **Reproducibility** | Queries can be inspected and independently re-run |
+| **Safety** | Only a single read-only `SELECT` / `WITH` statement is accepted |
+| **Resilience** | Failed SQL gets one error-aware self-correction retry |
+| **Cross-sheet control** | Product pricing and metadata use exact `Product_ID` joins |
+
+---
+
+## 📊 Dataset
+
+| Sheet | Scale | Purpose |
+|---|---:|---|
+| `Sales_Transactions` | 900 rows | Orders, dates, customers, products, reps, regions, channels, quantity, pricing, totals, payment status |
+| `Product_Master` | 52 rows | Canonical product details, category, supplier, expected price bands, stock and seasonality |
+
+**Coverage:** FY 2024–2025 · GBP (£) · UK regions · multi-channel B2B/B2C distribution.
+
+The data is intentionally messy to reflect realistic operational spreadsheet problems.
+
+---
+
+## 🔍 Data Quality Findings & Controls
+
+> **Normalise what can be confidently resolved. Flag what cannot. Preserve raw evidence for audit.**
+
+| Data issue | Example | Treatment |
+|---|---|---|
+| Region typos and variants | `crnwl`, `SSX`, `Midlands Zone` | Alias mapping + fuzzy matching |
+| Ambiguous compass regions | `E. UK`, `N. UK` | Labelled `Ambiguous:` — never guessed |
+| Rep name variants | `Thomas H`, `A. Foster` | Canonical resolver using known reps |
+| Channel/status variants | `B2B`, `Past Due`, `received` | Alias dictionaries + fuzzy fallback |
+| Text quantities | `five units`, `—` | Parse when valid; otherwise `NULL`, not zero |
+| Currency-formatted values | `£445.20`, `445.20 GBP` | Numeric extraction; invalid values flagged |
+| Mixed date formats | ISO, UK slash dates, text months | Explicit multi-format parsing |
+| Invalid dates | impossible day/month values | Rejected rather than reinterpreted |
+| Product name vs ID mismatch | wrong name attached to an ID | Exact `Product_ID` trusted; mismatch flagged |
+| Recorded total mismatch | `Total ≠ Quantity × Price` | Both values preserved; discrepancy flag raised |
+| Negative sales anomalies | physically implausible values | Retained for audit; excluded from clean KPIs |
+
+### Material quality findings
+
+- **127** orders where recorded `Total_Sales` differs from `Quantity × Unit_Price`
+- **49** product-name / product-ID mismatches
+- **13** orders priced below the product’s expected minimum
+- **5** negative-value anomalies, including one exceptionally large negative row
+
+These issues can directly distort revenue reporting, pricing controls, commissions, and management decisions.
+
+---
+
+## 📈 Key Business Insights
+
+| KPI | Result |
+|---|---:|
+| **Clean revenue** | **£1,490,229.45** |
+| **Total orders** | **900** |
+| **Average order value** | **£1,665.06** |
+| **Currently overdue value** | **£73,313.10** |
+| **Total mismatch orders** | **127** |
+| **Product name/ID mismatches** | **49** |
+| **Below-minimum-price orders** | **13** |
+
+### Management-level observations
+
+- **Sussex (~£583k)** and **Yorkshire (~£555k)** together contribute more than **75% of clean regional revenue**.
+- More than **£590k** is associated with **Overdue + Partial + Unpaid** payment states — a clear working-capital and collections focus.
+- **Distributor (~£573.6k)** and **Marketplace (~£468.8k)** are the two largest revenue channels.
+- **Thomas Harrison (~£516k)** and **Emily Clarke (~£464k)** are the top two sales representatives by clean revenue.
+- A very large negative row can materially distort rep-level reporting, showing why anomaly-aware KPIs are necessary.
+
+---
+
+## 🧠 How It Works
+
+1. **Clean and standardise** — `core/data_cleaning.py` normalises regions, reps, channels, statuses, dates, quantities, and currency fields while preserving audit flags.
+2. **Generate SQL** — the LLM receives the exact cleaned schema and produces one DuckDB query.
+3. **Validate** — destructive SQL, DDL/DML, stacked statements, and non-read-only patterns are blocked.
+4. **Execute** — DuckDB runs validated SQL against cleaned pandas DataFrames.
+5. **Self-correct once** — if execution fails, the database error is returned for one constrained retry.
+6. **Ground the answer** — the final explanation is generated from executed result rows, not model memory.
+7. **Show evidence** — users can inspect SQL, result rows, and order references.
+
+---
+
+## 🧾 Example Audit Flow
+
+**Question**
+
+> How much revenue is currently overdue in Cornwall?
+
+**Generated SQL pattern**
+
+```sql
+SELECT
+    Order_ID,
+    Sales_Rep_Clean,
+    Total_Sales_Clean,
+    Order_Date_Clean
+FROM sales
+WHERE Region_Clean = 'Cornwall'
+  AND Payment_Status_Clean = 'Overdue'
+  AND NOT Negative_Value_Anomaly_Flag;
 ```
+
+The answer is generated from returned rows, while the user can inspect the query and source records.
+
+**The reviewer does not have to trust the AI’s confidence; they can inspect its working.**
+
+---
+
+## 🖥️ Product Experience
+
+- **💬 Chat** — ask business questions and inspect the SQL and rows behind each answer.
+- **📊 Insights Dashboard** — deterministic KPIs and breakdowns calculated directly from cleaned data, with no LLM required.
+- **🧹 Data Quality Report** — review anomalies, mismatches, ambiguous values, and cleaning decisions affecting reporting quality.
+
+---
+
+## 🛠️ Technology Stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| UI | Streamlit | Interactive analytics and simple cloud deployment |
+| Data processing | pandas | Reliable tabular transformation |
+| Fuzzy resolution | rapidfuzz | Confidence-aware matching for messy labels |
+| Query engine | DuckDB | Fast in-memory SQL over DataFrames |
+| LLM | Groq / Gemini | Natural-language-to-SQL and grounded explanation |
+| Visual analytics | matplotlib | Reproducible dashboard charts |
+
+---
+
+## 🚀 Quick Start
+
+**Requirements:** Python **3.10** and a Groq or Gemini API key.
+
+```bash
+git clone <your-repository-url>
+cd <repository-folder>
+```
+
+### Windows
+
+```bat
 setup.bat
 ```
 
-This creates a virtual environment with Python 3.10 (via `py -3.10`), installs
-everything from `requirements.txt`, and creates a `.env` file for you from the
-template. If `py -3.10` doesn't resolve on your machine (the `py` launcher isn't
-always registered for every install), run `setup_alt_direct_path.bat` instead —
-it points directly at the Python 3.10 path you listed.
+Add your key to the generated `.env`:
 
-Then open the new `.env` file and paste in your API key:
-
-```
+```env
 LLM_PROVIDER=groq
 GROQ_API_KEY=gsk_your_key_here
 ```
 
-(If you'd rather use Gemini, set `LLM_PROVIDER=gemini` and fill in `GOOGLE_API_KEY` instead.)
+Launch:
 
-## 4. Run
-
-```
+```bat
 run.bat
 ```
 
-This opens the app at `http://localhost:8501`. The bundled sample workbook loads
-automatically — or upload your own `.xlsx` with the same two sheets from the sidebar.
+Open `http://localhost:8501`.
 
-## 5. Manual setup (macOS/Linux, or if you don't want to use the .bat files)
+> The sample workbook is bundled. A compatible `.xlsx` can also be uploaded from the sidebar.
 
-```bash
-python3.10 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env       # then edit .env and add your API key
-streamlit run app.py
+---
+
+## 📁 Project Structure
+
+```text
+app.py
+├── core/
+│   ├── data_loader.py
+│   ├── data_cleaning.py
+│   ├── query_engine.py
+│   ├── llm_provider.py
+│   └── insights.py
+├── data/
+│   └── RAG_data_sample_UK.xlsx
+├── requirements.txt
+├── .env.example
+├── setup.bat
+└── run.bat
 ```
 
 ---
 
-## 6. How it answers a question (architecture)
+## 🔐 Security & Deployment
 
-1. **Clean once, up front** (`data_cleaning.py`): regions, sales-rep names, sales
-   channels, and payment statuses are normalized from spelling/case/abbreviation
-   variants into a canonical set. Dates and numeric fields (which contain text like
-   `'five units'` or `'£445.20'`) are parsed defensively. Anything genuinely ambiguous
-   (e.g. a region logged as `'E. UK'`) is labelled `Ambiguous:` rather than guessed —
-   see the **Data Quality Report** tab in the app for the full list.
-2. **Retrieve via SQL, not embeddings** (`query_engine.py`): the question is sent to
-   the LLM along with the exact schema of the two cleaned tables. The LLM writes one
-   `SELECT` query (DuckDB dialect), which is validated (read-only, single statement,
-   no destructive keywords) and executed against the real data. If it fails, the model
-   gets one chance to self-correct using the actual database error.
-3. **Answer only from the retrieved rows**: the executed result — not the LLM's
-   memory — is fed back to the model to produce the final natural-language answer,
-   with explicit references to `Order_ID`s or row counts so every claim is checkable.
-4. **Transparency**: every chat answer has a "Show the SQL query & source rows"
-   expander, so you can see exactly why the assistant said what it said — this
-   directly addresses the brief's "stand by your decisions" requirement.
+- `.env` is excluded from Git and must never be committed.
+- `venv/` is excluded from the repository.
+- Streamlit Cloud secrets belong in the deployment **Secrets** panel.
+- SQL execution is constrained to validated read-only queries.
 
-## 7. Specific messy-data handling (for defending under scrutiny)
+Example deployment secrets:
 
-| Issue in the data | How it's handled |
-|---|---|
-| Region typos/case/abbreviations (`'Crnwl'`, `'SUSSEX'`, `'Sussex-1'`) | Normalized to 5 canonical regions via alias table + fuzzy match |
-| Region compass codes (`'E. UK'`, `'N. UK'`...) | **Not guessed** — labelled `Ambiguous:` since they can't be confidently mapped to one of the 5 named regions |
-| Sales rep name variants (`'A. Foster'`, `'AMELIA FOSTER'`, `'Amelia  Foster'`) | Resolved to the 10 canonical rep names via surname/first-name/initial matching + fuzzy fallback |
-| Sales channel variants (`'CORP'`, `'Dist.'`, `'E-Com'`) | Normalized to 5 canonical channels via alias table |
-| Payment status variants (`'received'`, `'Over Due'`, `'Part Paid'`) | Normalized to Paid/Unpaid/Overdue/Partial/Pending |
-| Quantity as text (`'five units'`, `'—'`) | Parsed to numbers where possible; unparseable values are `NULL`, not zero |
-| Prices with currency text (`'£445.20'`, `'445.20 GBP'`, `'N/A Price'`) | Currency stripped and parsed; unparseable values are `NULL`, not a guess |
-| Dates in multiple formats (`2024-11-14`, `15-Oct-25`, `06/02/2024`) | Parsed across explicit format list, falling back to flexible parsing |
-| Genuinely invalid dates (`13/13/2024`, `31-02-2025`, `'TBD'`) | Correctly flagged as missing (`NaT`), not silently coerced |
-| Product name typed inconsistently per rep | **Not used for joins** — `Product_ID` is the reliable key; `Product_Name_Standard` from `Product_Master` is used for display |
-| Rows where the raw product name doesn't match its `Product_ID` at all | Flagged as `Product_Name_Mismatch_Flag` (likely a rep data-entry error) |
-| `Total_Sales` not equal to `Quantity × Unit_Price` | Flagged as `Total_Sales_Discrepancy_Flag`, both values kept for audit |
-| Negative quantities/prices (e.g. `-500` units) | Flagged as `Negative_Value_Anomaly_Flag` and excluded from dashboard revenue totals (but retained in raw data) |
+```toml
+LLM_PROVIDER = "groq"
+GROQ_API_KEY = "your_private_key"
+```
 
-## 8. Example questions to try
+---
 
-- "How much did we sell in Cornwall last November?"
-- "Which invoices are still overdue, and what's the total value?"
-- "Which orders were sold below the expected minimum price?"
-- "Who is our top-performing sales rep by revenue?"
-- "Show me orders where the recorded total doesn't match quantity times unit price."
-- "What's our total revenue by sales channel?"
+## ⚠️ Limitations & Next Steps
 
-## 9. Troubleshooting
+- Ambiguous compass-direction regions remain excluded rather than guessed; authoritative source mapping is needed.
+- The SQL self-correction loop currently permits one retry.
+- A production version should log failed queries and validation events.
+- Controlled write-back could turn the assistant into a broader **finance data-quality workflow**.
+- Further governance could add role-based access, query logging, approvals, and controlled metric definitions.
 
-- **"GROQ_API_KEY is not set"** — you haven't filled in `.env`. Copy `.env.example`
-  to `.env` and paste in a free key.
-- **`pip install` fails on a package** — you're very likely on Python 3.14. Re-run
-  `setup.bat` (or `setup_alt_direct_path.bat`), which use your Python 3.10 install instead.
-- **Port already in use** — another Streamlit app is running; close it, or run
-  `streamlit run app.py --server.port 8502`.
+---
+
+## 🏁 Closing Perspective
+
+This project is finance-oriented not simply because the spreadsheet contains sales values.
+
+It is finance-oriented because the assistant behaves the way a finance function needs an AI system to behave:
+
+- **show the calculation path;**
+- **preserve source evidence;**
+- **surface data-quality risk;**
+- **avoid silent assumptions;**
+- **make every important number defensible.**
+
+> **From messy spreadsheet to auditable decision support — without asking the business user to become an analyst first.**
+
+---
+
+## 📄 License
+
+Developed as a hackathon challenge submission. Add your preferred license before external reuse or distribution.
