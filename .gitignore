@@ -1,0 +1,24 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# API keys / environment variables
+.env
+.env.local
+.env.*
+
+# Keep the safe template file
+!.env.example
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Streamlit local secrets
+.streamlit/secrets.toml
+
+# IDE / OS files
+.vscode/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+# Core app
+streamlit>=1.37,<2.0
+pandas>=2.2,<3.0
+openpyxl>=3.1,<4.0
+duckdb>=1.0,<2.0
+rapidfuzz>=3.9,<4.0
+python-dateutil>=2.9,<3.0
+python-dotenv>=1.0,<2.0
+
+# Free LLM providers (only the one you configure in .env actually needs a key)
+groq>=0.9,<1.0
+google-generativeai>=0.7,<1.0
