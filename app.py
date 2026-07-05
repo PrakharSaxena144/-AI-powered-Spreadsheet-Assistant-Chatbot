@@ -83,7 +83,7 @@ st.sidebar.metric("Data-quality flags logged", len(quality_log))
 
 st.sidebar.markdown("---")
 provider_name = os.getenv("LLM_PROVIDER", "groq").upper()
-st.sidebar.caption(f"LLM provider: **{provider_name}**  \nChange this in your `.env` file.")
+st.sidebar.caption(f"LLM provider: **{provider_name}**")
 
 # --------------------------------------------------------------------------
 # Main layout
